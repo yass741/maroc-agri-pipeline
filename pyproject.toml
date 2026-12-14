@@ -1,0 +1,29 @@
+[project]
+name = "agri-pipeline"
+version = "0.1.0"
+description = "Pipeline de données : barrages, pluie et risque récolte au Maroc"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "beautifulsoup4>=4.12",
+    "pandas>=2.2",
+    "pyarrow>=15",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+gcp = ["google-cloud-storage>=2.16"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+agri = "agri_pipeline.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
