@@ -2,8 +2,8 @@
 sujets, et on archive leur HTML brut. Aucune interprétation ici : c'est l'étape 2 qui lit.
 
 Limite : un flux RSS ne donne que les articles récents (quelques dizaines). Lancé chaque
-jour, il construit l'historique au fil de l'eau. Pour remonter dans le passé, il faudra
-ajouter une collecte par sitemap ou par page de recherche, site par site.
+jour, il construit l'historique au fil de l'eau. Pour remonter dans le passé, voir
+`sitemaps.py` (commande `agri news backfill`).
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ log = logging.getLogger("agri.news")
 FEEDS = {
     "medias24": "https://medias24.com/feed/",
     "hespress_fr": "https://fr.hespress.com/feed",
-    "agrimaroc": "https://www.agrimaroc.ma/feed/",  # à vérifier : la copie lue semblait ancienne
+    "agrimaroc": "https://www.agrimaroc.ma/feed/",  # à vérifier (le sitemap, lui, est à jour)
 }
 
 # Mots-clés en minuscules et sans accents. Un article est gardé si son titre ou son
@@ -71,6 +71,25 @@ def _http_get(session: requests.Session, url: str) -> requests.Response:
     return resp
 
 
+def archive_article(storage: Storage, s: requests.Session, source: str, url: str, title: str,
+                    published: str | None, today: str) -> ArticleRef | None:
+    """Télécharge et archive un article, sauf s'il est déjà dans l'index (RSS ou sitemap)."""
+    aid = article_id(url)
+    index_path = f"raw/articles/_index/{aid}.json"
+    if storage.exists(index_path):
+        return None  # déjà collecté
+    try:
+        html = _http_get(s, url).text
+    except requests.RequestException as exc:
+        log.warning("Article ignoré (%s) : %s", url, exc)
+        return None
+    raw_path = f"raw/articles/{today}/{source}_{aid}.html"
+    storage.write_bytes(raw_path, html.encode("utf-8"))
+    ref = ArticleRef(aid, source, url, title, published, datetime.now(timezone.utc).isoformat(), raw_path)
+    storage.write_bytes(index_path, json.dumps(asdict(ref), ensure_ascii=False).encode("utf-8"))
+    return ref
+
+
 def collect(storage: Storage, feeds: dict[str, str] | None = None, pause_s: float = 2.0,
             session: requests.Session | None = None) -> list[ArticleRef]:
     """Archive les nouveaux articles pertinents. Un article déjà archivé n'est pas re-téléchargé."""
@@ -87,22 +106,11 @@ def collect(storage: Storage, feeds: dict[str, str] | None = None, pause_s: floa
             url = entry.get("link")
             if not url or not is_relevant(entry.get("title", ""), entry.get("summary", "")):
                 continue
-            aid = article_id(url)
-            index_path = f"raw/articles/_index/{aid}.json"
-            if storage.exists(index_path):
-                continue  # déjà collecté un autre jour
-            try:
-                html = _http_get(s, url).text
-            except requests.RequestException as exc:
-                log.warning("Article ignoré (%s) : %s", url, exc)
-                continue
-            raw_path = f"raw/articles/{today}/{source}_{aid}.html"
-            storage.write_bytes(raw_path, html.encode("utf-8"))
-            ref = ArticleRef(aid, source, url, entry.get("title", ""), entry.get("published"),
-                             datetime.now(timezone.utc).isoformat(), raw_path)
-            storage.write_bytes(index_path, json.dumps(asdict(ref), ensure_ascii=False).encode("utf-8"))
-            new_refs.append(ref)
-            time.sleep(pause_s)  # politesse envers les sites
+            ref = archive_article(storage, s, source, url, entry.get("title", ""),
+                                  entry.get("published"), today)
+            if ref:
+                new_refs.append(ref)
+                time.sleep(pause_s)  # politesse envers les sites
     log.info("%d nouveaux articles archivés", len(new_refs))
     return new_refs
 

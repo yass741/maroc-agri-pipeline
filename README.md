@@ -21,6 +21,7 @@ maroc-agri-pipeline/
 │   │   └── openmeteo.py    # pluie : API Open-Meteo
 │   └── news/               # veille presse sur les projets agricoles
 │       ├── collect.py      # 1. flux RSS -> filtre mots-clés -> HTML brut archivé
+│       ├── sitemaps.py     # 1 bis. historique : sitemaps -> filtre sur l'URL -> même archive
 │       ├── extract.py      # 2. texte (trafilatura) -> Claude -> schéma Pydantic validé
 │       └── compile.py      # 3. regroupe les doublons entre journaux -> table + CSV
 ├── tests/                  # pytest + page d'exemple
@@ -53,6 +54,7 @@ agri news collect         # archive les nouveaux articles pertinents
 agri news extract         # extrait projets et montants avec le LLM
 agri news compile         # table finale + data/exports/projets_agricoles_<date>.csv
 agri news all             # les trois à la suite
+agri news backfill --since 2024-01-01 --max 200   # historique via les sitemaps (relancer pour continuer)
 ```
 
 Chaque projet extrait garde la phrase exacte de l'article (`citation`), l'URL, le fichier brut
@@ -60,8 +62,12 @@ et la version de l'extracteur. Un article déjà traité n'est jamais renvoyé a
 en DH, MDH et MMDH sont convertis en millions de dirhams (`montant_mdh`), les devises
 étrangères restent telles quelles pour une conversion dans dbt.
 
-Limites connues : les flux RSS ne donnent que les articles récents (l'historique se construit
-jour après jour), et le flux d'AgriMaroc reste à vérifier.
+Historique : le RSS ne donne que les articles récents, `backfill` remonte le passé par les
+sitemaps (Medias24, Hespress FR, AgriMaroc, vérifiés le 14/12/2026). Un sitemap n'a pas de
+titre : le filtre porte sur les mots de l'URL, et la date est celle de dernière modification
+(`lastmod`), pas de publication. Les doublons avec le RSS sont évités par l'index commun.
+Le `--max` limite chaque lancement : le volume (et donc la facture LLM) reste maîtrisé.
+Flux RSS d'AgriMaroc encore à vérifier.
 
 ## Choix techniques
 

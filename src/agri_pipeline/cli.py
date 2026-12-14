@@ -1,4 +1,5 @@
-"""Point d'entrée : `agri ingest barrages` ou `agri ingest pluie --days 30`.
+"""Point d'entrée : `agri ingest barrages`, `agri ingest pluie --days 30`,
+`agri news all`, `agri news backfill --since 2024-01-01 --max 200`.
 Le même conteneur tournera plus tard dans Cloud Run Jobs, lancé par Cloud Scheduler."""
 from __future__ import annotations
 
@@ -11,6 +12,7 @@ import pandas as pd
 from agri_pipeline.news import collect as news_collect
 from agri_pipeline.news import compile as news_compile
 from agri_pipeline.news import extract as news_extract
+from agri_pipeline.news import sitemaps as news_sitemaps
 from agri_pipeline.sources import maadialna, openmeteo
 from agri_pipeline.storage import get_storage, write_parquet, write_raw
 
@@ -54,7 +56,13 @@ def main() -> None:
     ing.add_argument("source", choices=["barrages", "pluie"])
     ing.add_argument("--days", type=int, default=30, help="pluie : nombre de jours à récupérer")
     news = sub.add_parser("news", help="Veille presse : collecte, extraction LLM, compilation")
-    news.add_argument("step", choices=["collect", "extract", "compile", "all"])
+    news.add_argument("step", choices=["collect", "backfill", "extract", "compile", "all"])
+    news.add_argument("--since", type=date.fromisoformat, default=date(2024, 1, 1),
+                      help="backfill : date de début AAAA-MM-JJ (défaut 2024-01-01)")
+    news.add_argument("--until", type=date.fromisoformat, default=None,
+                      help="backfill : date de fin AAAA-MM-JJ (défaut aujourd'hui)")
+    news.add_argument("--max", type=int, default=200,
+                      help="backfill : nombre max d'articles par lancement (relancer pour continuer)")
     args = parser.parse_args()
 
     if args.cmd == "ingest":
@@ -63,11 +71,16 @@ def main() -> None:
         else:
             ingest_pluie(args.days)
     else:
-        run_news(args.step)
+        run_news(args.step, args)
 
 
-def run_news(step: str) -> None:
+def run_news(step: str, args: argparse.Namespace | None = None) -> None:
     storage = get_storage()
+    if step == "backfill":
+        refs = news_sitemaps.backfill(storage, since=args.since, until=args.until,
+                                      max_articles=args.max)
+        log.info("backfill : %d article(s) archivé(s)", len(refs))
+        return
     if step in ("collect", "all"):
         news_collect.collect(storage)
     if step in ("extract", "all"):
