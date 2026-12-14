@@ -8,6 +8,9 @@ from datetime import date, timedelta
 
 import pandas as pd
 
+from agri_pipeline.news import collect as news_collect
+from agri_pipeline.news import compile as news_compile
+from agri_pipeline.news import extract as news_extract
 from agri_pipeline.sources import maadialna, openmeteo
 from agri_pipeline.storage import get_storage, write_parquet, write_raw
 
@@ -50,12 +53,29 @@ def main() -> None:
     ing = sub.add_parser("ingest", help="Récupère une source et l'écrit dans le data lake")
     ing.add_argument("source", choices=["barrages", "pluie"])
     ing.add_argument("--days", type=int, default=30, help="pluie : nombre de jours à récupérer")
+    news = sub.add_parser("news", help="Veille presse : collecte, extraction LLM, compilation")
+    news.add_argument("step", choices=["collect", "extract", "compile", "all"])
     args = parser.parse_args()
 
-    if args.source == "barrages":
-        ingest_barrages()
+    if args.cmd == "ingest":
+        if args.source == "barrages":
+            ingest_barrages()
+        else:
+            ingest_pluie(args.days)
     else:
-        ingest_pluie(args.days)
+        run_news(args.step)
+
+
+def run_news(step: str) -> None:
+    storage = get_storage()
+    if step in ("collect", "all"):
+        news_collect.collect(storage)
+    if step in ("extract", "all"):
+        n = news_extract.extract_all(storage)
+        log.info("extraction : %d article(s) traité(s)", n)
+    if step in ("compile", "all"):
+        out = news_compile.compile_all(storage, date.today().isoformat())
+        log.info("compilation : %d projet(s) distinct(s)", len(out))
 
 
 if __name__ == "__main__":

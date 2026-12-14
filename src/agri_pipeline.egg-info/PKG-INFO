@@ -1,0 +1,18 @@
+Metadata-Version: 2.4
+Name: agri-pipeline
+Version: 0.1.0
+Summary: Pipeline de données : barrages, pluie et risque récolte au Maroc
+Requires-Python: >=3.11
+Requires-Dist: requests>=2.31
+Requires-Dist: beautifulsoup4>=4.12
+Requires-Dist: pandas>=2.2
+Requires-Dist: pyarrow>=15
+Requires-Dist: python-dotenv>=1.0
+Requires-Dist: feedparser>=6.0
+Requires-Dist: trafilatura>=1.12
+Requires-Dist: pydantic>=2.6
+Requires-Dist: anthropic>=2.20
+Provides-Extra: gcp
+Requires-Dist: google-cloud-storage>=2.16; extra == "gcp"
+Provides-Extra: dev
+Requires-Dist: pytest>=8; extra == "dev"

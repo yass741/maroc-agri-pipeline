@@ -1,0 +1,2 @@
+[console_scripts]
+agri = agri_pipeline.cli:main
